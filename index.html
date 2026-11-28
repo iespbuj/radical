@@ -94,6 +94,19 @@
 .aucp-grid{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);background-size:44px 44px;mask:radial-gradient(ellipse at 50% 40%,#000,transparent 75%);-webkit-mask:radial-gradient(ellipse at 50% 40%,#000,transparent 75%)}
 .auc-tile-lead{font-size:11px;font-weight:900;letter-spacing:.1em;color:#ffd76a;margin-top:2px}
 .aucp-inner .auc-note{font-size:12px;color:#cdb9b0}
+
+/* ---- Pokémon shiny: marco dorado con destello, estrella y brillo en la imagen ---- */
+.poke-slot.shiny{position:relative;overflow:hidden;border-color:#ffd76a!important;background:linear-gradient(160deg,rgba(255,215,106,.16),rgba(255,182,230,.10) 55%,rgba(120,200,255,.10));box-shadow:0 0 0 1px rgba(255,215,106,.55) inset,0 0 18px rgba(255,215,106,.35)}
+.poke-slot.shiny img{filter:drop-shadow(0 0 7px rgba(255,215,106,.85))}
+.poke-slot.shiny::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.38) 50%,transparent 65%);transform:translateX(-120%);animation:shinySweep 3.8s ease-in-out infinite}
+.shiny-star{position:absolute;top:4px;right:6px;z-index:2;font-size:15px;line-height:1;filter:drop-shadow(0 0 4px #ffd76a);animation:shinyTwinkle 1.8s ease-in-out infinite}
+.mini-slot.shiny{box-shadow:0 0 0 1px rgba(255,215,106,.8),0 0 10px rgba(255,215,106,.6);border-radius:8px}
+.mini-slot.shiny img{filter:drop-shadow(0 0 4px rgba(255,215,106,.9))}
+.poke-detail-tag.shiny-tag{background:linear-gradient(90deg,#ffd76a,#ffb6e6,#8fd3ff);color:#2a1a00;font-weight:800;letter-spacing:.08em;animation:shinyTwinkle 2.2s ease-in-out infinite}
+.poke-detail-hero:has(.shiny-tag) img{filter:drop-shadow(0 0 16px rgba(255,215,106,.9))}
+@keyframes shinySweep{0%,55%{transform:translateX(-120%)}100%{transform:translateX(120%)}}
+@keyframes shinyTwinkle{0%,100%{opacity:.75;transform:scale(.9)}50%{opacity:1;transform:scale(1.15)}}
+@media (prefers-reduced-motion:reduce){.poke-slot.shiny::after,.shiny-star,.poke-detail-tag.shiny-tag{animation:none}}
 </style>
 <meta name="theme-color" content="#12060a">
 <title>Locke Navideño · Radical Red</title>
@@ -4938,7 +4951,7 @@ function resolveSpeciesIdByName(name){
       Object.keys(teams || {}).forEach(t => {
         (teams[t] || []).forEach(m => {
           if(m && !m.isEgg && !m.sprite && speciesSlug(m.species) === slug){
-            m.sprite = pokedexSpriteUrl(id);
+            m.sprite = pokedexSpriteUrl(id, !!m.shiny);
             changed = true;
           }
         });
@@ -4973,7 +4986,7 @@ function trainerTrackerTeam(snapshot){
         pid,
         nickname: isEgg ? 'Huevo' : String(mon.name || species || 'Pokémon'),
         species,
-        sprite: isEgg ? GAME_EGG_ICON : (speciesId ? pokedexSpriteUrl(Number(speciesId)) : ''),
+        sprite: isEgg ? GAME_EGG_ICON : (speciesId ? pokedexSpriteUrl(Number(speciesId), !!mon.shiny) : ''),
         eggScale: isEgg && mon.eggScale != null && Number.isFinite(Number(mon.eggScale)) ? Math.max(0.65, Math.min(1.25, Number(mon.eggScale))) : 1,
         level: isEgg || mon.level == null || !Number.isFinite(Number(mon.level)) ? null : Number(mon.level),
         fainted: !isEgg && !!mon.fainted,
@@ -9063,7 +9076,7 @@ function lbRow(t, r){
         <div class="lb-team">
           ${Array.from({length:6}).map((_,i)=>{
             const p = teams[t][i];
-            return `<div class="mini-slot ${p && fainted.has(p.pid) ? 'fainted':''}">${p?`<img loading="lazy" ${eggSpriteAttributes(p)} src="${p.sprite}" alt="">`:''}</div>`;
+            return `<div class="mini-slot ${p && fainted.has(p.pid) ? 'fainted':''}${p && p.shiny ? ' shiny' : ''}">${p?`<img loading="lazy" ${eggSpriteAttributes(p)} src="${p.sprite}" alt="">`:''}</div>`;
           }).join('')}
         </div>
       </div>
@@ -9151,7 +9164,7 @@ function rrInfo(t, r){
     </div>
     <div class="lb-team">${Array.from({length:6}).map((_,i)=>{
       const p = teams[t][i];
-      return `<div class="mini-slot ${p && fainted.has(p.pid) ? 'fainted':''}">${p?`<img loading="lazy" ${eggSpriteAttributes(p)} src="${p.sprite}" alt="">`:''}</div>`;
+      return `<div class="mini-slot ${p && fainted.has(p.pid) ? 'fainted':''}${p && p.shiny ? ' shiny' : ''}">${p?`<img loading="lazy" ${eggSpriteAttributes(p)} src="${p.sprite}" alt="">`:''}</div>`;
     }).join('')}</div>
   </div>`;
 }
@@ -9326,7 +9339,8 @@ function __renderProfileBase(app, t){
             if(p){
               const isFainted = (allMonsOf(t).find(m=>m.pid===p.pid) || p).fainted;
               return `
-              <div class="poke-slot${isFainted ? ' fainted' : ''}" onclick="openPokemonDetail('${t}','${p.pid}')" style="cursor:pointer;">
+              <div class="poke-slot${isFainted ? ' fainted' : ''}${p.shiny ? ' shiny' : ''}" onclick="openPokemonDetail('${t}','${p.pid}')" style="cursor:pointer;">
+                ${p.shiny ? '<span class="shiny-star" title="Shiny">✨</span>' : ''}
                 <img loading="lazy" ${eggSpriteAttributes(p)} src="${p.sprite}" alt="${p.isEgg ? 'Huevo' : p.species}">
                 <div class="poke-nick">${p.nickname}</div>
                 <div class="poke-species">${p.species.replace(/-/g,' ')}</div>
@@ -9358,7 +9372,8 @@ function __renderProfileBase(app, t){
                   <div class="box-group-label">📦 ${label} <span class="box-group-count">(${byBox[boxNum].length})</span></div>
                   <div class="team-grid" style="grid-template-columns:repeat(auto-fill, minmax(96px, 1fr));">
                     ${byBox[boxNum].map(m=>`
-                      <div class="poke-slot${m.fainted ? ' fainted' : ''}" onclick="openPokemonDetail('${t}','${m.pid}')" style="cursor:pointer;padding:8px 4px;">
+                      <div class="poke-slot${m.fainted ? ' fainted' : ''}${m.shiny ? ' shiny' : ''}" onclick="openPokemonDetail('${t}','${m.pid}')" style="cursor:pointer;padding:8px 4px;">
+                        ${m.shiny ? '<span class="shiny-star" title="Shiny">✨</span>' : ''}
                         <img loading="lazy" ${eggSpriteAttributes(m)} src="${m.sprite}" alt="${m.isEgg ? 'Huevo' : m.speciesName}">
                         <div class="poke-nick" style="font-size:11px;">${m.nickname}</div>
                         <div class="poke-species" style="font-size:9px;">${m.speciesName.replace(/-/g,' ')}</div>
@@ -9593,8 +9608,8 @@ function renderCemeteryTab(app, tabsHtml){
   `;
 }
 
-function pokedexSpriteUrl(dexId){
-  return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${dexId}.png`;
+function pokedexSpriteUrl(dexId, shiny){
+  return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${shiny ? 'shiny/' : ''}${dexId}.png`;
 }
 function renderNormaText(text){
   if(!text.toLowerCase().includes('level cap')) return text;
@@ -14935,8 +14950,9 @@ function openPokemonDetail(ownerTrainer, pid){
     <div class="poke-detail">
       <div class="poke-detail-hero">
         ${mon.fainted ? `<div class="poke-detail-tag fainted">💀 Debilitado</div>` : `<div class="poke-detail-tag">${mon.inTeam ? '⚔️ En equipo' : '📦 En caja'}</div>`}
+        ${mon.shiny ? `<div class="poke-detail-tag shiny-tag">✨ SHINY</div>` : ''}
         <img loading="lazy" src="${mon.sprite}" alt="${mon.speciesName}">
-        <div class="poke-detail-name">${mon.nickname}</div>
+        <div class="poke-detail-name">${mon.shiny ? '✨ ' : ''}${mon.nickname}</div>
         <div class="poke-detail-species">${mon.speciesName.replace(/-/g,' ')}</div>
       </div>
       <div class="poke-detail-grid">
