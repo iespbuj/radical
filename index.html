@@ -16110,9 +16110,9 @@ function closeCard(){const rv=$('#rv'),st=$('#cs');if(rv)rv.classList.remove('on
    Las listas son fijas; la casilla de cada Pokémon sale de una mezcla con semilla fija por jugador. */
 const DST_P=['alex','iker','joel'];
 const DST_LISTS={
-  alex:[['Raticate',20],['Fearow',22],['Persian',53],['Granbull',210],['Sandslash',28],['Xatu',178],['Slowking',199],['Skarmory',227],['Crobat',169],['Gardevoir',282],['Lucario',448],['Arcanine',59],['Articuno',144],['Dragonite',149],['Haxorus',612],['Volcarona',637,1]],
-  iker:[['Furret',162],['Linoone',264],['Mightyena',262],['Ledian',166],['Primeape',57],['Hypno',97],['Magneton',82],['Weezing',110],['Kingdra',230],['Scizor',212],['Flygon',330],['Krookodile',553],['Zapdos',145],['Suicune',245],['Jirachi',385],['Metagross',376,1]],
-  joel:[['Dunsparce',206],['Delcatty',301],['Wigglytuff',40],['Qwilfish',211],['Torkoal',324],['Crawdaunt',342],['Glalie',362],['Heracross',214],['Houndoom',229],['Roserade',407],['Togekiss',468],['Tyrantrum',697],['Entei',244],['Raikou',243],['Salamence',373],['Milotic',350,1]]};
+  alex:[['Raticate',20],['Fearow',22],['Persian',53],['Granbull',210],['Sandslash',28],['Xatu',178],['Slowking',199],['Skarmory',227],['Crobat',169],['Gardevoir',282,1],['Lucario',448],['Arcanine',59],['Articuno',144],['Dragonite',149,1],['Haxorus',612],['Volcarona',637,1]],
+  iker:[['Furret',162],['Linoone',264],['Mightyena',262],['Ledian',166],['Primeape',57],['Hypno',97],['Magneton',82],['Weezing',110],['Kingdra',230,1],['Scizor',212],['Flygon',330,1],['Krookodile',553],['Zapdos',145],['Suicune',245],['Jirachi',385],['Metagross',376,1]],
+  joel:[['Dunsparce',206],['Delcatty',301],['Wigglytuff',40],['Qwilfish',211],['Torkoal',324],['Crawdaunt',342],['Glalie',362],['Heracross',214],['Houndoom',229],['Roserade',407],['Togekiss',468],['Tyrantrum',697,1],['Entei',244],['Raikou',243],['Salamence',373,1],['Milotic',350,1]]};
 const DST_RR={"Gardevoir":394,"Lucario":501,"Haxorus":665,"Volcarona":690,"Linoone":289,"Mightyena":287,"Flygon":334,"Krookodile":606,"Jirachi":409,"Metagross":400,"Delcatty":316,"Torkoal":321,"Crawdaunt":327,"Glalie":347,"Roserade":460,"Togekiss":521,"Tyrantrum":805,"Salamence":397,"Milotic":329};
 /* La lista usa el nº de la Pokédex nacional (sirve para la imagen), pero el juego (Radical Red) usa otros ID internos en estos Pokémon. */
 const dstRR=m=>DST_RR[m[0]]||m[1];
