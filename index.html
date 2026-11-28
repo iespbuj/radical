@@ -16237,7 +16237,7 @@ async function dstFinish(){
 async function dstGrant(fin){ /* idempotente: un pedido por casilla */
   const d=dPl(me).done,finals=fin||(d&&d.finals);if(!Array.isArray(finals))return;
   for(const i of finals){const m=dstSlots(me)[i];
-    try{await window.FBD.createGameOrder('destiny-'+i,{kind:'give_egg',species:dstRR(m),...(m[2]?{shiny:1}:{}),source:'destiny'})}catch(e){console.error('No se pudo crear el pedido del Pokémon '+m[0],e)}}}
+    try{await window.FBD.createGameOrder('destiny-'+i,{kind:'give_prize',species:dstRR(m),...(m[2]?{shiny:1}:{}),source:'destiny'})}catch(e){console.error('No se pudo crear el pedido del Pokémon '+m[0],e)}}}
 async function dstHatch(st){
   dstAnim=true;const fin=dPl(me).done.finals.map(i=>dstSlots(me)[i]);
   st.innerHTML=`${dstHead('Quedan tres','El destino ha hablado','')}<div class="dst-hatch" id="dstH">${fin.map(()=>`<div class="dst-hslot"><div class="dst-egg">${dstEgg()}</div></div>`).join('')}</div><div id="dstAfter"></div>`;
@@ -16259,7 +16259,7 @@ function dstFinal(st){
   if(!dstOrdersTried){dstOrdersTried=true;dstGrant()}
   st.innerHTML=`${dstHead('Recompensa definitiva','Tu Artefacto del Destino','Estos tres Pokémon son tuyos para siempre. El evento no se puede repetir.')}
     <div class="dst-final-row">${fin.map(m=>`<div class="dst-final-card${m[2]?' shiny':''}"><img src="${dstArt(m)}" alt="${m[0]}"><h3>${m[0]}</h3>${m[2]?'<em class="dst-shbadge">✨ SHINY</em>':''}</div>`).join('')}</div>
-    <div class="dst-seal">🔏 Registrados en tu cuenta · llegarán como huevos a tu PC</div>
+    <div class="dst-seal">🔏 Registrados en tu cuenta · llegarán a tu PC (nivel 1)</div>
     <div class="dst-others" id="dstOth"></div>`;
   dstFinalOthers()}
 /* ---------- tienda ---------- */
