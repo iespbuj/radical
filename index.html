@@ -8403,8 +8403,15 @@ async function addPendingPrize(t, text, source){
   if(mintPrize){ await addMints(t, parseInt(mintPrize[1], 10), /desaf[ií]o/i.test(source) ? 'random' : 'choose', source); return; }
   if(COSMETIC_PRIZES[text] && await grantCosmeticPrize(t, text, source)) return;
   pendingPrizes[t] = pendingPrizes[t] || [];
-  pendingPrizes[t].unshift({ id: crypto.randomUUID(), text, source, ts: Date.now() });
-  pushHistory(`🎁 ${NAMES[t]} tiene un premio pendiente de entregar: ${text} (${source})`);
+  const prizeId = crypto.randomUUID();
+  pendingPrizes[t].unshift({ id: prizeId, text, source, ts: Date.now() });
+  const legSp = legendarySpeciesOf(text);
+  if(legSp){
+    // Legendario del jackpot: se pide solo a la partida del ganador (sin botón). Si falla, autoLegendaryOrders() lo reintenta.
+    try{ await window.FBD.createGameOrderOnce(t, 'prize-' + prizeId, { kind:'give_legendary', species:legSp, prizeId }); }
+    catch(error){ console.error('No se pudo pedir el legendario; se reintentará solo.', error); }
+    pushHistory(`🏆 ${NAMES[t]} gana ${text.replace(/^Legendario:\s*/, '')} en el jackpot (${source}). Le llegará solo a su PC.`);
+  } else pushHistory(`🎁 ${NAMES[t]} tiene un premio pendiente de entregar: ${text} (${source})`);
   const ok = await saveProfile(t);
   if(!ok) queueRetry('profile:'+t, ()=>saveProfile(t));
 }
@@ -8429,7 +8436,7 @@ function gameOrderOf(prizeId){
 function legendaryPrizeActions(t, p){
   if(!legendarySpeciesOf(p.text) || t !== window.LOGIN_ME) return '';
   const o = gameOrderOf(p.id);
-  if(!o) return `<button class="primary" onclick="claimLegendaryToGame('${t}','${p.id}')">📥 Recibir en el juego</button>`;
+  if(!o) return `<span class="capline">⏳ Preparando el pedido… se entrega solo en tu PC.</span>`;
   if(o.status === 'error') return `<span class="capline">⚠️ No se pudo entregar${o.note ? ': ' + lkEsc(o.note) : ''}</span><button class="ghost" onclick="retryLegendaryOrder('${t}','${p.id}')">Reintentar</button>`;
   if(o.note) return `<span class="capline">⚠️ ${lkEsc(o.note)}. Libera un hueco y se entregará solo.</span>`;
   if(o.status === 'working') return `<span class="capline">⏳ Entregando en tu PC…</span>`;
@@ -8454,6 +8461,18 @@ async function retryLegendaryOrder(t, id){
   await claimLegendaryToGame(t, id);
 }
 const gameOrderBusy = new Set();
+async function autoLegendaryOrders(){
+  const me = window.LOGIN_ME;
+  if(!loaded || !me || !window.FBS || !FBS.orders) return;
+  for(const p of (pendingPrizes[me] || [])){
+    const sp = legendarySpeciesOf(p.text), key = 'auto-' + p.id;
+    if(!sp || FBS.orders['prize-' + p.id] || gameOrderBusy.has(key)) continue;
+    gameOrderBusy.add(key);
+    try{ await window.FBD.createGameOrderOnce(me, 'prize-' + p.id, { kind:'give_legendary', species:sp, prizeId:p.id }); }
+    catch(error){ console.error('No se pudo pedir el legendario todavía; se reintenta.', error); }
+    finally{ gameOrderBusy.delete(key); }
+  }
+}
 async function settleGameOrders(){
   const me = window.LOGIN_ME;
   if(!loaded || !me || !window.FBS || !FBS.orders) return;
@@ -8506,7 +8525,7 @@ async function settleItemOrders(){
     }
   }
 }
-window.onGameOrders = ()=>{ settleAuctions().catch(error=>console.error(error)); settleCastigoOrders().catch(error=>console.error(error)); settleReleaseOrders().catch(error=>console.error(error)); settleForcedNickOrders().catch(error=>console.error(error)); settleMoneyOrders().catch(error=>console.error(error)); settleMintOrders().catch(error=>console.error(error)); settleStealOrders().catch(error=>console.error(error)); settleGameOrders().catch(error=>console.error(error)); settleItemOrders().catch(error=>console.error(error)); };
+window.onGameOrders = ()=>{ autoLegendaryOrders().catch(error=>console.error(error)); settleAuctions().catch(error=>console.error(error)); settleCastigoOrders().catch(error=>console.error(error)); settleReleaseOrders().catch(error=>console.error(error)); settleForcedNickOrders().catch(error=>console.error(error)); settleMoneyOrders().catch(error=>console.error(error)); settleMintOrders().catch(error=>console.error(error)); settleStealOrders().catch(error=>console.error(error)); settleGameOrders().catch(error=>console.error(error)); settleItemOrders().catch(error=>console.error(error)); };
 setInterval(()=>{ if(loaded && window.LOGIN_ME) window.onGameOrders(); }, 5000);
 
 function openGiftPrize(fromTrainer, id){
