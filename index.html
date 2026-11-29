@@ -4100,10 +4100,19 @@ const SANCION_WHEEL = [
   { label: 'Pierde 3 vidas' },
   { label: 'Libera los 6 Pokémon de su equipo, elegidos por Alex' },
   { label: 'Debe dar 2 Pokémon de su equipo a Alex, elegidos por Alex' },
+  { label: 'Debe dar 2 Pokémon de su equipo a otro jugador (una ruleta elige a quién)' },
   { label: 'Pierde 1 vida' },
   { label: 'Perdón: no pasa nada, queda impune' },
   { label: 'Pierde 8 vidas' }
 ];
+
+// Ruleta que le toca a cada sancionado: Alex es el juez, así que a él no le pueden salir las opciones "a Alex"
+// (daría los Pokémon a sí mismo) y en "Libera los 6" no hay nadie que elija.
+function sancionWheelFor(offender){
+  if(offender !== SANCION_JUDGE) return SANCION_WHEEL;
+  return SANCION_WHEEL.filter(o => !/^debe dar 2 pok.+a alex/i.test(o.label))
+    .map(o => /^libera los 6 pok/i.test(o.label) ? { ...o, label: 'Libera los 6 Pokémon de su equipo' } : o);
+}
 
 const MATCH1_LOSER_WHEEL = [
   { label: 'Pierde 5 vidas', hearts: 5 },
@@ -5066,7 +5075,8 @@ function trackerDownloadInfo(){
   if(!me || trackerFolderDone[me] || !DOWNLOAD_TRAINERS.includes(me)) return null;
   const c = (((window.LKX && LKX.cfg ? LKX.cfg() : null) || {}).downloads || {})[me] || {};
   const open = c.open === true && typeof c.url === 'string' && /^https?:\/\//i.test(c.url);   // abierta solo si Firebase lo dice
-  return { open, url: open ? c.url : '', name: c.name || 'Descargas', note: c.note || '' };
+  if(!open) return null;   // mientras no haya enlace abierto no se muestra ningún aviso
+  return { open, url: c.url, name: c.name || 'Descargas', note: c.note || '' };
 }
 function downloadTrackerFolder(){
   const c = trackerDownloadInfo();
@@ -8374,12 +8384,31 @@ async function deliverItemPrize(t, qty, def, source){
     return true;
   }catch(error){ console.error('No se pudo crear la entrega del objeto.', error); return false; }
 }
+function spinGive2Recipient(t){
+  return new Promise(resolve => {
+    const others = TRAINERS.filter(x => x !== t), pick = others[Math.floor(Math.random() * others.length)];
+    openModal(`<h3>🎰 ¿A quién le da ${lkEsc(NAMES[t])} 2 Pokémon?</h3><div id="give2-wheel-name" style="font-size:28px;text-align:center;margin:18px 0">…</div>`);
+    let i = 0;
+    const timer = setInterval(() => { const e = document.getElementById('give2-wheel-name'); if(e) e.textContent = NAMES[others[i++ % others.length]]; }, 120);
+    setTimeout(() => {
+      clearInterval(timer);
+      const e = document.getElementById('give2-wheel-name'); if(e) e.textContent = '🎁 ' + NAMES[pick];
+      setTimeout(() => { closeModal(); resolve(pick); }, 1500);
+    }, 2400);
+  });
+}
 async function addPendingPrize(t, text, source){
   // premios con elección o con efecto propio (castigos y huevos)
   if(/ilegalidad/i.test(text)){ await addCastigo({ type:'illegal', player:t, status:'active', source }); pushHistory(`☠️ ${NAMES[t]} tiene permiso para una ilegalidad (${source}).`); return; }
   if(/^mueren\s+2\s+pok/i.test(text) && hasShield(t)){ pushHistory(`🛡️ El escudo de ${NAMES[t]} le protege de que mueran 2 Pokémon (${source}).`); toast(`🛡️ ${NAMES[t]} tiene escudo: se salva de «Mueren 2 Pokémon».`); return; }
   if(/^debe liberar el pok/i.test(text)){ await addCastigo({ type:'release', player:t, count:1, scope:'all', status:'pending', source }); pushHistory(`💔 ${NAMES[t]} tiene que despedirse de un Pokémon: lo libera (${source}).`); return; }
   if(/^libera los 6 pok/i.test(text)){ await addCastigo({ type:'release', player:t, count:6, scope:'team', status:'pending', source }); pushHistory(`💔 ${NAMES[t]} tiene que liberar a todo su equipo (${source}).`); return; }
+  if(/^debe dar 2 pok.+otro jugador/i.test(text)){
+    const to = await spinGive2Recipient(t);   // ruleta de personas: nunca sale el propio sancionado
+    await addCastigo({ type:'give2', player:t, to, status:'pending', source });
+    pushHistory(`💔 ${NAMES[t]} debe dar 2 Pokémon de su equipo a ${NAMES[to]}, elegido por la ruleta: ${NAMES[to]} los elige (${source}).`);
+    return;
+  }
   if(/^debe dar 2 pok.+a alex/i.test(text) && t !== SANCION_JUDGE){ await addCastigo({ type:'give2', player:t, to:SANCION_JUDGE, status:'pending', source }); pushHistory(`💔 ${NAMES[t]} debe dar 2 Pokémon de su equipo a ${NAMES[SANCION_JUDGE]}, que los elige (${source}).`); return; }
   if(/^mueren\s+2\s+pok/i.test(text)){ await addCastigo({ type:'die2', player:t, count:2, status:'choosing', picks:{}, source }); pushHistory(`☠️ ${NAMES[t]} pierde 2 Pokémon de su equipo: los eligen ${TRAINERS.filter(x => x !== t).map(x => NAMES[x]).join(' y ')}, uno cada uno (${source}).`); return; }
   if(/^debes dar un pok.+al ganador del torneo/i.test(text)){ const champ = duelState && duelState.finalWinner; if(champ && champ !== t){ await addCastigo({ type:'give1', player:t, to:champ, status:'pending', source }); pushHistory(`🎁 ${NAMES[t]} debe dar un Pokémon a ${NAMES[champ]}, el campeón, y lo elige él (${source}).`); return; } }
@@ -11845,7 +11874,7 @@ function renderSancionSection(){
     `;
   }
 
-  const outcomes = SANCION_WHEEL;
+  const outcomes = sancionWheelFor(sancionState.offender);
   const segAngle = 360/outcomes.length;
   const stops = outcomes.map((o,i)=> `${WHEEL_COLORS[i%WHEEL_COLORS.length]} ${i*segAngle}deg ${(i+1)*segAngle}deg`).join(', ');
 
@@ -11880,6 +11909,7 @@ function sancionNote(label, t){ // qué pasa a continuación con cada resultado 
   if(/^Pierde\s+\d+\s+vidas?/i.test(label)) return '💔 Las vidas ya se han restado solas.';
   if(/^Perdón/i.test(label)) return 'No hace falta hacer nada.';
   if(/^debe liberar el pok/i.test(label) || /^libera los 6 pok/i.test(label)) return `💔 A ${lkEsc(NAMES[t])} le sale en Inicio un botón para despedirse, y el juego lo libera solo.`;
+  if(/^debe dar 2 pok.+otro jugador/i.test(label)) return '🎲 Una ruleta de personas decide quién los recibe; esa persona elige los 2 Pokémon desde su Inicio y pasan solos.';
   if(/^debe dar 2 pok.+a alex/i.test(label) && t !== SANCION_JUDGE) return `🎁 ${lkEsc(NAMES[SANCION_JUDGE])} elige los 2 Pokémon desde su Inicio y pasan solos.`;
   return '📌 Queda apuntado en los premios pendientes de su perfil.';
 }
@@ -11892,7 +11922,7 @@ function renderSancionCard(t){
         <p class="sanc-note">${sancionNote(ss.prize, t)}</p>
         <button class="ghost" onclick="closeSancion()">Cerrar sanción</button>${sancionLedger(t)}</div>`;
     }
-    const outcomes = SANCION_WHEEL, segAngle = 360 / outcomes.length;
+    const outcomes = sancionWheelFor(ss.offender), segAngle = 360 / outcomes.length;
     const stops = outcomes.map((o, i) => `${WHEEL_COLORS[i % WHEEL_COLORS.length]} ${i * segAngle}deg ${(i + 1) * segAngle}deg`).join(', ');
     return `<div class="sanc-card" id="sancion-card">${head(`Gira la ruleta para saber qué le toca a ${lkEsc(NAMES[t])}`)}
       <div class="wheel-wrap">
@@ -11965,7 +11995,7 @@ async function submitApplySancion(){
 
 function spinSancionWheel(){
   if(sancionWheelSpinning || sancionState.prize) return;
-  const outcomes = SANCION_WHEEL;
+  const outcomes = sancionWheelFor(sancionState.offender);
   sancionWheelSpinning = true;
   render();
 
@@ -15972,7 +16002,7 @@ function paintCal(){if(!$('#cg'))return;const t=dayNum();$('#caldia').textConten
     el.setAttribute('aria-label',`Puerta ${d}, ${o?'abierta':d>t?'bloqueada':'disponible'}`);el.querySelector('.mn').textContent=o&&p?mini(p):'';
     if(d===25){el.classList.add('d25');if(o)el.querySelector('.mn').innerHTML=`<img class="mn-chest" src="${DST_CHEST_SM}" alt="Cofre">`}}
   const st=Object.keys(opened).filter(k=>pz[k]&&!AUTO(pz[k].type)&&!claims[k]);
-  $('#stored').innerHTML=st.length?`<h2>Premios guardados</h2><div class="shop">${st.map(k=>`<div class="it own"><div class="nm">Puerta ${k}<small>${esc(pname(pz[k]))}</small></div>${pz[k].type==='life'?`<button class="btn" data-life="${k}" type="button">Cobrar vida</button>`:''}${pz[k].type==='steal'?`<button class="btn" data-steal="${k}" type="button">Usar robo</button>`:''}${pz[k].type==='sanction'?`<button class="btn" data-sanction="${k}" type="button">Usar sanción</button>`:''}</div>`).join('')}</div>`:''}
+  $('#stored').innerHTML=st.length?`<h2>Premios guardados</h2><div class="shop">${st.map(k=>`<div class="it own"><div class="nm">Puerta ${k}<small>${esc(pname(pz[k]))}</small><small style="display:block;white-space:normal;opacity:.78;font-weight:400;margin-top:3px">${esc((SP[pz[k].type]||[])[2]||'')}</small></div>${pz[k].type==='life'?`<button class="btn" data-life="${k}" type="button">Cobrar vida</button>`:''}${pz[k].type==='steal'?`<button class="btn" data-steal="${k}" type="button">Usar robo</button>`:''}${pz[k].type==='sanction'?`<button class="btn" data-sanction="${k}" type="button">Usar sanción</button>`:''}</div>`).join('')}</div>`:''}
 function price(p){const P=cfg.prices||{};return p.type==='title'?(P.titleByStars||{})[(cfg.titles[p.id]||{}).stars]||10:P[KIND[p.type]]||20}
 /* ---- premios especiales automáticos: ilegalidad, Operator, casino y huevo (Pokémon aleatorio) ---- */
 const calOthers=t=>['iker','joel','alex'].filter(x=>x!==t);
