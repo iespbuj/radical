@@ -4096,9 +4096,9 @@ const WHEEL_COLORS = ['#9fb2da','#c9a86a','#c9cfdd','#7d97c9','#e0c68a','#b8bfd1
 const SANCION_JUDGE = 'alex'; // el «Alex» de los textos de la ruleta de sanciones
 const SANCION_WHEEL = [
   { label: 'Pierde 5 vidas' },
-  { label: 'Debe liberar el Pokémon con el que cometió la infracción' },
+  { label: 'Debe liberar un Pokémon (lo elige quien le sancionó, de su equipo o de las cajas)' },
   { label: 'Pierde 3 vidas' },
-  { label: 'Libera los 6 Pokémon de su equipo, elegidos por Alex' },
+  { label: 'Debe liberar 6 Pokémon (los elige quien le sancionó, de todo su equipo y cajas)' },
   { label: 'Debe dar 2 Pokémon de su equipo a Alex, elegidos por Alex' },
   { label: 'Debe dar 2 Pokémon de su equipo a otro jugador (una ruleta elige a quién)' },
   { label: 'Pierde 1 vida' },
@@ -4107,11 +4107,10 @@ const SANCION_WHEEL = [
 ];
 
 // Ruleta que le toca a cada sancionado: Alex es el juez, así que a él no le pueden salir las opciones "a Alex"
-// (daría los Pokémon a sí mismo) y en "Libera los 6" no hay nadie que elija.
+// (daría los Pokémon a sí mismo).
 function sancionWheelFor(offender){
   if(offender !== SANCION_JUDGE) return SANCION_WHEEL;
-  return SANCION_WHEEL.filter(o => !/^debe dar 2 pok.+a alex/i.test(o.label))
-    .map(o => /^libera los 6 pok/i.test(o.label) ? { ...o, label: 'Libera los 6 Pokémon de su equipo' } : o);
+  return SANCION_WHEEL.filter(o => !/^debe dar 2 pok.+a alex/i.test(o.label));
 }
 
 const MATCH1_LOSER_WHEEL = [
@@ -5013,6 +5012,12 @@ function trainerTrackerTeam(snapshot){
           : null,
         altAbilityName: !isEgg && typeof mon.altAbilityName === 'string' ? mon.altAbilityName.trim() : undefined,
         shiny: !isEgg && !!mon.shiny,
+        // datos para exportar a Pokémon Showdown (nombres en inglés tal como los manda el tracker)
+        sd: isEgg ? null : {
+          item: String(mon.item || ''), nature: String(mon.nature || ''), gender: String(mon.gender || ''),
+          moves: (Array.isArray(mon.moves) ? mon.moves : []).map(x => String((x && x.name) || x || '')).filter(n => n && n !== '?'),
+          evs: mon.evs || null, ivs: mon.ivs || null
+        },
       };
     });
 }
@@ -7625,7 +7630,7 @@ function relMons(c){ return allMonsOf(c.player).filter(m => !m.isEgg && !m.faint
 function relLabel(m){ return `${m.nickname}${m.nickname !== m.speciesName ? ' (' + String(m.speciesName || '').replace(/-/g, ' ') + ')' : ''}`; }
 function openRelease(id){
   const c = castigos[id];
-  if(!c || c.type !== 'release' || c.status !== 'pending' || c.player !== window.LOGIN_ME) return;
+  if(!c || c.type !== 'release' || c.status !== 'pending' || c.player !== window.LOGIN_ME || c.chooser) return;
   const mons = relMons(c);
   if(!mons.length){ toast('No veo tu equipo todavía: abre el juego con el tracker y vuelve a intentarlo.'); return; }
   notifOpen = false;
@@ -7668,7 +7673,7 @@ async function confirmRelease(){
     toast('No se pudo enviar la orden al juego. Inténtalo de nuevo.');
   } finally { relBusy = false; }
 }
-async function retryRelease(id){ const c = castigos[id]; if(!c || c.type !== 'release' || c.status !== 'error') return; c.status = 'pending'; delete c.note; delete c.items; await persistCastigos(); openRelease(id); }
+async function retryRelease(id){ const c = castigos[id]; if(!c || c.type !== 'release' || c.status !== 'error') return; c.status = 'pending'; delete c.note; delete c.items; await persistCastigos(); if(!c.chooser) openRelease(id); else toast(`${NAMES[c.chooser]} tiene que volver a elegir qué se libera.`); }
 // cuando el juego ha quitado los Pokémon, se cierra el castigo; si alguno falló, queda para reintentar solo esos
 async function settleReleaseOrders(){
   const me = window.LOGIN_ME;
@@ -7687,6 +7692,56 @@ async function settleReleaseOrders(){
     }catch(error){ console.error('Liberación: se reintenta.', error); }
     finally{ relFinishing.delete(c.id); }
   }
+}
+
+/* ---- LIBERAR ELEGIDO POR QUIEN SANCIONA: elige N Pokémon (equipo y cajas) del sancionado y el juego del sancionado los quita solo ---- */
+let relChooseDraft = null, relChooseBusy = false;
+function relChooseNeed(c){ return Math.min(c.count || 1, relMons(c).length); }
+function openReleaseChoose(id){
+  const c = castigos[id];
+  if(!c || c.type !== 'release' || c.status !== 'pending' || c.chooser !== window.LOGIN_ME) return;
+  if(!relMons(c).length){ toast(`No veo los Pokémon de ${NAMES[c.player]}: su tracker tiene que estar subiendo datos.`); return; }
+  notifOpen = false; relChooseDraft = { id, picked:[] }; renderReleaseChooseModal();
+}
+function renderReleaseChooseModal(){
+  const d = relChooseDraft, c = d && castigos[d.id];
+  if(!c) return;
+  const need = relChooseNeed(c), mons = relMons(c).sort((a, b) => (b.inTeam ? 1 : 0) - (a.inTeam ? 1 : 0));
+  openModal(`<h3>💔 Elige ${need > 1 ? need + ' Pokémon' : 'un Pokémon'} de ${lkEsc(NAMES[c.player])}</h3>
+    <div class="capline">Se liberan de su partida y no se puede deshacer. Puedes elegir de su equipo o de las cajas (primero salen los del equipo).</div>
+    <div class="tq-grid" style="max-height:340px">${mons.map(m => `<button type="button" class="tq-item${d.picked.includes(m.pid) ? ' sel' : ''}" onclick="toggleReleaseChoose('${lkEsc(m.pid)}')">
+      ${tqImg(tqSprite(m), '❔')}<span class="nm">${lkEsc(m.nickname)}</span><span class="sb">${lkEsc(String(m.speciesName || '').replace(/-/g, ' '))}${m.level ? ' · Nv.' + m.level : ''}${m.inTeam ? '' : ' · PC'}</span></button>`).join('')}</div>
+    <div class="capline" style="margin-top:8px">Elegidos: <b>${d.picked.length}</b> / ${need}</div>
+    <div class="modal-actions"><button class="ghost" onclick="closeModal()">Ahora no</button>
+      <button class="primary" ${d.picked.length === need ? '' : 'disabled'} onclick="confirmReleaseChoose()">Liberar</button></div>`);
+}
+function toggleReleaseChoose(pid){
+  const d = relChooseDraft, c = d && castigos[d.id]; if(!c) return;
+  const need = relChooseNeed(c), i = d.picked.indexOf(pid);
+  if(i >= 0) d.picked.splice(i, 1); else if(d.picked.length < need) d.picked.push(pid);
+  renderReleaseChooseModal();
+}
+async function confirmReleaseChoose(){
+  const d = relChooseDraft, c = d && castigos[d.id];
+  if(!c || relChooseBusy || c.status !== 'pending') return;
+  const need = relChooseNeed(c), mons = relMons(c).filter(m => d.picked.includes(m.pid));
+  if(mons.length !== need){ toast('Alguno de esos Pokémon ya no está disponible.'); return; }
+  relChooseBusy = true;
+  try{
+    c.status = 'executing'; c.items = mons.map(m => ({ pid:m.pid, label:relLabel(m) }));
+    await persistCastigos();                       // primero se anota, para que no se repita
+    for(let i = 0; i < c.items.length; i++){
+      const [pers, tid] = c.items[i].pid.split('-');
+      await window.FBD.createGameOrderOnce(c.player, 'rel-' + c.id + '-' + i, { kind:'take_mon', monpers:pers, montid:tid, any:1 });
+    }
+    pushHistory(`💔 ${NAMES[c.chooser]} elige liberar ${c.items.map(x => x.label).join(', ')} de ${NAMES[c.player]} (${c.source || 'Sanción'}). Se quitan solos de su partida.`);
+    relChooseDraft = null; closeModal();
+    toast(`💔 Hecho. Se liberará en el juego de ${NAMES[c.player]} en unos segundos.`);
+  }catch(error){
+    console.error('No se pudo enviar la liberación al juego.', error);
+    c.status = 'pending'; delete c.items; await persistCastigos();
+    toast('No se pudo enviar la orden al juego. Inténtalo de nuevo.');
+  } finally { relChooseBusy = false; }
 }
 
 /* ---- DAR 2 POKÉMON AL JUEZ (sanción): él los elige del equipo del sancionado y pasan solos ---- */
@@ -8340,7 +8395,9 @@ function myCastigoTasks(){
       list.push({ icon:'🎁', text:`Te toca dar un Pokémon a ${NAMES[c.to]} (lo eliges tú)`, source:c.source, label:'Elegir', fn:`openGive1('${c.id}')` });
     else if(c.type === 'revive' && c.status === 'pending' && c.player === me)
       list.push({ icon:'✨', text:'Puedes revivir a un Pokémon muerto', source:c.source, label:'Revivir', fn:`openRevive('${c.id}')` });
-    else if(c.type === 'release' && c.status === 'pending' && c.player === me)
+    else if(c.type === 'release' && c.status === 'pending' && c.chooser === me)
+      list.push({ icon:'💔', text:`Elige ${c.count > 1 ? c.count + ' Pokémon' : 'un Pokémon'} de ${NAMES[c.player]} para liberar (de su equipo o de las cajas)`, source:c.source, label:'Elegir', fn:`openReleaseChoose('${c.id}')` });
+    else if(c.type === 'release' && c.status === 'pending' && !c.chooser && c.player === me)
       list.push({ icon:'💔', text: c.scope === 'team' ? 'Te toca despedirte de todo tu equipo' : 'Te toca despedirte de un Pokémon', source:c.source, label:'Despedirme', fn:`openRelease('${c.id}')` });
     else if(c.type === 'release' && c.status === 'error' && c.player === me)
       list.push({ icon:'⚠️', text:`No se pudo liberar a algún Pokémon: ${c.note || 'error'}`, source:c.source, label:'Reintentar', fn:`retryRelease('${c.id}')` });
@@ -8397,12 +8454,26 @@ function spinGive2Recipient(t){
     }, 2400);
   });
 }
+// quien elige qué se libera: el que ha sancionado; si no se sabe (o fuera el mismo), Alex y, si es él, el siguiente
+function sancionChooser(offender){
+  const by = sancionState && sancionState.offender === offender ? sancionState.by : null;
+  if(by && by !== offender && TRAINERS.includes(by)) return by;
+  return (SANCION_JUDGE !== offender && TRAINERS.includes(SANCION_JUDGE)) ? SANCION_JUDGE : TRAINERS.find(x => x !== offender);
+}
 async function addPendingPrize(t, text, source){
   // premios con elección o con efecto propio (castigos y huevos)
   if(/ilegalidad/i.test(text)){ await addCastigo({ type:'illegal', player:t, status:'active', source }); pushHistory(`☠️ ${NAMES[t]} tiene permiso para una ilegalidad (${source}).`); return; }
   if(/^mueren\s+2\s+pok/i.test(text) && hasShield(t)){ pushHistory(`🛡️ El escudo de ${NAMES[t]} le protege de que mueran 2 Pokémon (${source}).`); toast(`🛡️ ${NAMES[t]} tiene escudo: se salva de «Mueren 2 Pokémon».`); return; }
-  if(/^debe liberar el pok/i.test(text)){ await addCastigo({ type:'release', player:t, count:1, scope:'all', status:'pending', source }); pushHistory(`💔 ${NAMES[t]} tiene que despedirse de un Pokémon: lo libera (${source}).`); return; }
-  if(/^libera los 6 pok/i.test(text)){ await addCastigo({ type:'release', player:t, count:6, scope:'team', status:'pending', source }); pushHistory(`💔 ${NAMES[t]} tiene que liberar a todo su equipo (${source}).`); return; }
+  if(/^(debe liberar un pok|debe liberar el pok)/i.test(text)){
+    const chooser = sancionChooser(t);
+    await addCastigo({ type:'release', player:t, count:1, scope:'all', chooser, status:'pending', source });
+    pushHistory(`💔 ${NAMES[chooser]} elige qué Pokémon tiene que liberar ${NAMES[t]}, de su equipo o de las cajas (${source}).`); return;
+  }
+  if(/^(debe liberar 6 pok|libera los 6 pok)/i.test(text)){
+    const chooser = sancionChooser(t);
+    await addCastigo({ type:'release', player:t, count:6, scope:'all', chooser, status:'pending', source });
+    pushHistory(`💔 ${NAMES[chooser]} elige 6 Pokémon de todo el equipo y las cajas de ${NAMES[t]}: se liberan (${source}).`); return;
+  }
   if(/^debe dar 2 pok.+otro jugador/i.test(text)){
     const to = await spinGive2Recipient(t);   // ruleta de personas: nunca sale el propio sancionado
     await addCastigo({ type:'give2', player:t, to, status:'pending', source });
@@ -9377,6 +9448,7 @@ function __renderProfileBase(app, t){
           <div class="section-label">Equipo principal</div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <span class="capline">${trackerStatus[t] === 'conectado' ? '🔄 Sincronizado con Tracker Sync' : trackerStatus[t] === 'error' ? '⚠️ Tracker Sync no disponible' : '⏳ Esperando Tracker Sync'}</span>
+            ${t === window.LOGIN_ME ? `<button class="ghost" onclick="copyTeamShowdown('${t}')">📋 Copiar equipo (Showdown Nv.50)</button><button class="ghost" onclick="openPokepaste('${t}')">🔗 Abrir en Pokepaste</button>` : ''}
             <button class="ghost" onclick="openRevealAbility('${t}')">🔓 Revelar habilidad (20 🎟️)</button>
             <button class="ghost" onclick="openChallenge('${t}')">⚔️ Desafiar (25 🎟️)</button>
           </div>
@@ -11908,7 +11980,7 @@ function sancionLedger(t){
 function sancionNote(label, t){ // qué pasa a continuación con cada resultado de la ruleta
   if(/^Pierde\s+\d+\s+vidas?/i.test(label)) return '💔 Las vidas ya se han restado solas.';
   if(/^Perdón/i.test(label)) return 'No hace falta hacer nada.';
-  if(/^debe liberar el pok/i.test(label) || /^libera los 6 pok/i.test(label)) return `💔 A ${lkEsc(NAMES[t])} le sale en Inicio un botón para despedirse, y el juego lo libera solo.`;
+  if(/^(debe liberar|libera los 6)/i.test(label)) return `💔 Quien le sancionó elige desde su Inicio qué Pokémon de ${lkEsc(NAMES[t])} se liberan, y el juego los quita solo de su partida.`;
   if(/^debe dar 2 pok.+otro jugador/i.test(label)) return '🎲 Una ruleta de personas decide quién los recibe; esa persona elige los 2 Pokémon desde su Inicio y pasan solos.';
   if(/^debe dar 2 pok.+a alex/i.test(label) && t !== SANCION_JUDGE) return `🎁 ${lkEsc(NAMES[SANCION_JUDGE])} elige los 2 Pokémon desde su Inicio y pasan solos.`;
   return '📌 Queda apuntado en los premios pendientes de su perfil.';
@@ -11951,7 +12023,7 @@ function renderSancionHub(){
 async function startSancion(t){
   if(sancionState && sancionState.offender){ toast('Ya hay una sanción en marcha: ciérrala antes de abrir otra.'); return false; }
   if(shieldBlock(t, 'sancionar')) return false;
-  sancionState = { offender: t, prize: null };
+  sancionState = { offender: t, prize: null, by: window.LOGIN_ME || null };   // by = quien sanciona (elige qué se libera)
   sancionWheelRotation = 0;
   sancionWheelSpinning = false;
   render();
@@ -11984,7 +12056,7 @@ function openApplySancion(){
 async function submitApplySancion(){
   const trainer = document.getElementById('sancion-trainer').value;
   if(shieldBlock(trainer, 'sancionar')) return;
-  sancionState = { offender: trainer, prize: null };
+  sancionState = { offender: trainer, prize: null, by: window.LOGIN_ME || null };
   sancionWheelRotation = 0;
   sancionWheelSpinning = false;
   closeModal();
@@ -14199,6 +14271,64 @@ async function pokemonToShowdownText(mon, levelOverride) {
   moveNames.filter(Boolean).forEach(m => lines.push(`- ${m}`));
 
   return lines.join('\n');
+}
+
+
+/* ================== EXPORTAR EQUIPO A POKÉMON SHOWDOWN / POKEPASTE (todo a Nv.50) ================== */
+const SD_LEVEL = 50;
+// el juego escribe mal el nombre de algunas megapiedras; Showdown necesita el nombre exacto
+const SD_ITEM_FIX = { 'Aerodactlite':'Aerodactylite', 'Blastoisnite':'Blastoisinite', 'Charzardite X':'Charizardite X', 'Charzardite Y':'Charizardite Y', 'Houndoomnite':'Houndoominite', 'Kangaskanite':'Kangaskhanite' };
+function sdStats(o, skip){
+  if(!o) return [];
+  return [['hp','HP'],['atk','Atk'],['def','Def'],['spa','SpA'],['spd','SpD'],['spe','Spe']]
+    .filter(([k]) => Number.isFinite(Number(o[k])) && Number(o[k]) !== skip).map(([k, n]) => `${Number(o[k])} ${n}`);
+}
+function sdText(m){
+  const d = m.sd || {}, species = String(m.species || '').trim();
+  const clean = x => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const nick = String(m.nickname || '').trim();
+  const g = d.gender === 'male' ? ' (M)' : d.gender === 'female' ? ' (F)' : '';
+  const head = (nick && clean(nick) !== clean(species) ? `${nick} (${species})` : species) + g;
+  const item = d.item ? (SD_ITEM_FIX[d.item] || d.item) : '';
+  const lines = [head + (item ? ` @ ${item}` : '')];
+  if(m.abilityName) lines.push(`Ability: ${m.abilityName}`);
+  const evs = sdStats(d.evs, 0); if(evs.length) lines.push(`EVs: ${evs.join(' / ')}`);
+  if(d.nature) lines.push(`${d.nature} Nature`);
+  const ivs = sdStats(d.ivs, 31); if(ivs.length) lines.push(`IVs: ${ivs.join(' / ')}`);
+  lines.push(`Level: ${SD_LEVEL}`);
+  if(m.shiny) lines.push('Shiny: Yes');
+  (d.moves || []).forEach(mv => lines.push(`- ${mv}`));
+  return lines.join('\n');
+}
+function teamToShowdown(t){
+  const mons = (teams[t] || []).filter(m => m && !m.isEgg && m.sd);
+  return { text: mons.map(sdText).join('\n\n'), count: mons.length };
+}
+async function copyTextSafe(text){
+  try{ await navigator.clipboard.writeText(text); return true; }
+  catch(e){
+    try{
+      const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok;
+    }catch(e2){ return false; }
+  }
+}
+async function copyTeamShowdown(t){
+  const { text, count } = teamToShowdown(t);
+  if(!count){ toast('Todavía no veo tu equipo: abre el juego con el tracker y vuelve a intentarlo.'); return; }
+  if(await copyTextSafe(text)) toast(`📋 Equipo copiado (${count} Pokémon, Nv.${SD_LEVEL}). Pégalo en Showdown.`);
+  else openModal(`<h3>📋 Equipo para Showdown</h3><div class="capline">No he podido copiar solo: selecciona el texto y cópialo.</div><textarea readonly style="width:100%;height:320px;font-family:monospace;font-size:12px" onfocus="this.select()">${lkEsc(text)}</textarea><div class="modal-actions"><button class="primary" onclick="closeModal()">Cerrar</button></div>`);
+}
+function openPokepaste(t){
+  const { text, count } = teamToShowdown(t);
+  if(!count){ toast('Todavía no veo tu equipo: abre el juego con el tracker y vuelve a intentarlo.'); return; }
+  // pokepast.es crea el paste con un formulario POST y nos lleva a su página
+  const f = document.createElement('form');
+  f.method = 'POST'; f.action = 'https://pokepast.es/create'; f.target = '_blank'; f.style.display = 'none';
+  const add = (n, v) => { const i = document.createElement('input'); i.type = 'hidden'; i.name = n; i.value = v; f.appendChild(i); };
+  add('paste', text); add('title', `Equipo de ${NAMES[t]} · Nv.${SD_LEVEL}`); add('author', NAMES[t]); add('notes', 'Locke Navideño');
+  document.body.appendChild(f); f.submit(); f.remove();
+  copyTextSafe(text);   // por si Pokepaste no se abre: ya lo tienes en el portapapeles
 }
 
 async function copyTeamAsShowdown(team, levelOverride) {
