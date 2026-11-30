@@ -2350,6 +2350,10 @@ input:focus,select:focus,textarea:focus{ outline:none; border-color:var(--sapphi
 .gem.empty{ background:var(--panel-2); opacity:.45; }
 .hero-actions{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:16px; }
 .hero-actions button{ padding:9px 6px; font-size:11px; }
+.hero-split{ display:grid; grid-template-rows:1fr 1fr; gap:4px; }
+.hero-actions .hero-split button{ padding:3px 6px; display:flex; align-items:center; justify-content:center; line-height:1.1; }
+.hero-split.wide{ grid-column:1 / -1; grid-template-rows:none; grid-template-columns:1fr 1fr; gap:8px; }
+.hero-actions .hero-split.wide button{ padding:9px 6px; }
 .kpis{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
 @media (max-width:760px){ .kpis{ grid-template-columns:1fr; } }
 .kpi{ padding:16px 18px 16px; min-width:0; }
@@ -9399,6 +9403,12 @@ function __renderProfileBase(app, t){
           <button class="ghost" onclick="resetLives('${t}')">🔄 Restablecer</button>
           <button class="ghost" onclick="startSancion('${t}')">⚖️ Sancionar</button>${window.LOGIN_ME === 'iker' && hasShield(t) ? `<button class="ghost" onclick="removeShieldAdmin('${t}')">🛡️ Quitar escudo</button>` : ''}
           ${window.LOGIN_ME === 'iker' ? `<button class="ghost" onclick="giveRareCandies('${t}')">🍬 +999 Caramelos raros</button>` : ''}
+          ${t === window.LOGIN_ME ? (() => {
+            const nBtns = 4 + (window.LOGIN_ME === 'iker' && hasShield(t) ? 1 : 0) + (window.LOGIN_ME === 'iker' ? 1 : 0);
+            return `<div class="hero-split${nBtns % 2 === 0 ? ' wide' : ''}">
+              <button class="ghost" onclick="copyTeamShowdown('${t}')" title="Copia tu equipo en formato Pokémon Showdown, a nivel 50">📋 Equipo</button>
+              <button class="ghost" onclick="openPokepaste('${t}')" title="Abre tu equipo (nivel 50) en pokepast.es">🔗 Pokepaste</button></div>`;
+          })() : ''}
         </div>
       </aside>
 
@@ -9448,9 +9458,8 @@ function __renderProfileBase(app, t){
           <div class="section-label">Equipo principal</div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <span class="capline">${trackerStatus[t] === 'conectado' ? '🔄 Sincronizado con Tracker Sync' : trackerStatus[t] === 'error' ? '⚠️ Tracker Sync no disponible' : '⏳ Esperando Tracker Sync'}</span>
-            ${t === window.LOGIN_ME ? `<button class="ghost" onclick="copyTeamShowdown('${t}')">📋 Copiar equipo (Showdown Nv.50)</button><button class="ghost" onclick="openPokepaste('${t}')">🔗 Abrir en Pokepaste</button>` : ''}
             <button class="ghost" onclick="openRevealAbility('${t}')">🔓 Revelar habilidad (20 🎟️)</button>
-            <button class="ghost" onclick="openChallenge('${t}')">⚔️ Desafiar (25 🎟️)</button>
+            ${t !== window.LOGIN_ME ? `<button class="ghost" onclick="openChallenge('${t}')">⚔️ Desafiar (25 🎟️)</button>` : ''}
           </div>
         </div>
         <div class="team-grid">
@@ -13515,20 +13524,20 @@ async function recordBo3Game(matchKey, gameWinner){
 /* ================= DESAFÍOS 1v1 (fuera del bracket semanal) ================= */
 
 function openChallenge(targetTrainer){
+  const me = window.LOGIN_ME;
+  if(!me){ toast('Inicia sesión para desafiar.'); return; }
+  if(targetTrainer === me){ toast('No puedes desafiarte a ti mismo: entra en el perfil de otro jugador.'); return; }
   if(shieldBlock(targetTrainer, 'desafiar')) return;
   if(challengeState){
     openModal(`<h3>⚔️ Desafío</h3><div class="empty-state">Ya hay un desafío en marcha (${NAMES[challengeState.challenger]} vs ${NAMES[challengeState.opponent]}). Termínalo antes de crear otro.</div><div class="modal-actions"><button class="ghost" onclick="closeModal()">Cerrar</button></div>`);
     return;
   }
-  const challengers = TRAINERS.filter(t=>t!==targetTrainer);
   openModal(`
     <h3>⚔️ Desafiar a ${NAMES[targetTrainer]}</h3>
     <div style="font-size:12px;color:var(--silver-dim);margin-bottom:12px;">Cuesta ${CHALLENGE_COST} tickets al que desafía. Se juega un BO3 — si gana, se lleva lo apostado. Si pierde, no pasa nada más (los tickets de entrada no se devuelven).</div>
     <div class="field">
-      <label>¿Quién desafía?</label>
-      <select id="challenge-who-select">
-        ${challengers.map(t=>`<option value="${t}">${NAMES[t]} (${tickets[t]||0} 🎟️)</option>`).join('')}
-      </select>
+      <label>Desafías tú</label>
+      <div class="capline">${NAMES[me]} · tienes ${tickets[me]||0} 🎟️</div>
     </div>
     <div class="field">
       <label>¿Qué se apuesta?</label>
@@ -13562,8 +13571,9 @@ function renderChallengeMonPicker(targetTrainer){
   `;
 }
 async function confirmChallenge(targetTrainer){
+  const challenger = window.LOGIN_ME;   // siempre eres tú el que desafía
+  if(!challenger || challenger === targetTrainer){ closeModal(); return; }
   if(shieldBlock(targetTrainer, 'desafiar')){ closeModal(); return; }
-  const challenger = document.getElementById('challenge-who-select').value;
   const stakeId = document.getElementById('challenge-stake-select').value;
   const stake = CHALLENGE_STAKES.find(s=>s.id===stakeId);
   const err = document.getElementById('challenge-err');
