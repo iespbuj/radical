@@ -7041,7 +7041,8 @@ function duelBetStorageKey(matchKey){
 function renderDuelBetPanel(matchKey, p1, p2){
   const bets = (duelBets[duelBetStorageKey(matchKey)] || []).filter(b=>b&&b.status!=='settled'&&b.status!=='cancelled');
   const alreadyBet = new Set(bets.map(b=>b.trainer));
-  const available = TRAINERS.filter(t=>!alreadyBet.has(t));
+  const me = window.LOGIN_ME;
+  const iBet = !me || alreadyBet.has(me);   // solo apuestas tú, y una vez por combate
   return `
     <div class="duel-bet-panel">
       <div class="duel-bet-title">💰 Apostar en este combate</div>
@@ -7055,12 +7056,10 @@ function renderDuelBetPanel(matchKey, p1, p2){
             </div>`).join('')}
         </div>
       ` : `<div class="table-hint">Nadie ha apostado todavía.</div>`}
-      ${available.length===0 ? `<div class="table-hint">Los tres ya han apostado en este combate.</div>` : `
+      ${iBet ? `<div class="table-hint">${me ? 'Ya has apostado en este combate.' : 'Inicia sesión para apostar.'}</div>` : `
         <div class="field">
-          <label>¿Quién apuesta?</label>
-          <select id="duelbet-trainer-${matchKey}">
-            ${available.map(t=>`<option value="${t}">${NAMES[t]} (${tickets[t]||0} 🎟️)</option>`).join('')}
-          </select>
+          <label>Apuestas tú</label>
+          <div class="capline">${NAMES[me]} · tienes ${tickets[me]||0} 🎟️</div>
         </div>
         <div class="field">
           <label>¿A quién?</label>
@@ -7080,11 +7079,10 @@ function renderDuelBetPanel(matchKey, p1, p2){
 }
 
 async function placeDuelBet(matchKey){
-  const trainerSel = document.getElementById(`duelbet-trainer-${matchKey}`);
   const pickSel = document.getElementById(`duelbet-pick-${matchKey}`);
   const err = document.getElementById(`duelbet-err-${matchKey}`);
-  if(!trainerSel || !pickSel) return;
-  const trainer = trainerSel.value;
+  const trainer = window.LOGIN_ME;   // siempre apuestas tú
+  if(!trainer || !pickSel) return;
   const pick = pickSel.value;
   const amount = duelBetChipValue;
   const storageKey=duelBetStorageKey(matchKey);
@@ -15089,10 +15087,8 @@ function openAddNorma(){
   openModal(`
     <h3>Añadir norma</h3>
     <div class="field">
-      <label>¿Quién la escribe?</label>
-      <select id="norma-trainer">
-        ${TRAINERS.map(t=>`<option value="${t}">${NAMES[t]}</option>`).join('')}
-      </select>
+      <label>La escribes tú</label>
+      <div class="capline">${NAMES[window.LOGIN_ME]}</div>
     </div>
     <div class="field">
       <label>Norma</label>
@@ -15106,7 +15102,7 @@ function openAddNorma(){
   `);
 }
 async function submitNorma(){
-  const trainer = document.getElementById('norma-trainer').value;
+  const trainer = window.LOGIN_ME;
   const text = document.getElementById('norma-text').value.trim();
   const err = document.getElementById('norma-err');
   const btn = document.getElementById('norma-submit');
@@ -15252,14 +15248,13 @@ function openOfferForPokemon(ownerTrainer, pid){
   if(!mon || mon.isEgg) return;
   wantedPokemonTarget = { trainer: ownerTrainer, pid, nickname: mon.nickname, speciesName: mon.speciesName, sprite: mon.sprite, metLocationName: mon.metLocationName };
   offerSelectedPids = new Set();
-  const otherTrainers = TRAINERS.filter(t=>t!==ownerTrainer);
+  if(!window.LOGIN_ME){ toast('Inicia sesión para ofertar.'); return; }
+  if(window.LOGIN_ME === ownerTrainer){ toast('No puedes ofertar por un Pokémon tuyo.'); return; }
   openModal(`
     <h3>Ofertar por ${mon.nickname}</h3>
     <div class="field">
-      <label>¿Quién hace la oferta?</label>
-      <select id="offerer-select" onchange="renderOffererPokemonList()">
-        ${otherTrainers.map(t=>`<option value="${t}">${NAMES[t]}</option>`).join('')}
-      </select>
+      <label>Ofertas tú</label>
+      <div class="capline">${NAMES[window.LOGIN_ME]}</div>
     </div>
     <div class="field">
       <label>¿Con qué Pokémon suyo/s? (puede elegir varios)</label>
@@ -15274,7 +15269,7 @@ function openOfferForPokemon(ownerTrainer, pid){
   renderOffererPokemonList();
 }
 function renderOffererPokemonList(){
-  const t = document.getElementById('offerer-select').value;
+  const t = window.LOGIN_ME;
   offerSelectedPids = new Set();
   const list = availableMonsOf(t);
   const el = document.getElementById('offerer-pokemon-list');
@@ -15294,7 +15289,7 @@ function toggleOfferSelected(pid, checked){
   if(checked) offerSelectedPids.add(pid); else offerSelectedPids.delete(pid);
 }
 async function submitPokemonOffer(){
-  const trainer = document.getElementById('offerer-select').value;
+  const trainer = window.LOGIN_ME;
   const err = document.getElementById('poke-offer-err');
   if(offerSelectedPids.size === 0){ err.textContent = 'Elige al menos un Pokémon con el que ofertar.'; return; }
   const items = availableMonsOf(trainer)
@@ -15317,10 +15312,8 @@ function openNewGenericOffer(mode, offerId){
   openModal(`
     <h3>${mode==='offer' ? 'Nueva oferta' : 'Ofrecer a cambio'}</h3>
     <div class="field">
-      <label>¿Quién ${mode==='offer'?'ofrece':'ofrece a cambio'}?</label>
-      <select id="tr-select">
-        ${TRAINERS.map(t=>`<option value="${t}">${NAMES[t]}</option>`).join('')}
-      </select>
+      <label>${mode==='offer'?'Ofreces tú':'Ofreces tú a cambio'}</label>
+      <div class="capline">${NAMES[window.LOGIN_ME]}</div>
     </div>
     <div class="item-row-add">
       <div class="field">
@@ -15375,7 +15368,7 @@ function renderPendingChips(){
 function removePendingItem(i){ pendingItems.splice(i,1); renderPendingChips(); }
 
 async function submitOffer(mode, offerId){
-  const trainer = document.getElementById('tr-select').value;
+  const trainer = window.LOGIN_ME;
   const err = document.getElementById('offer-err');
   if(pendingItems.length === 0){ err.textContent = 'Añade al menos una cosa a la oferta.'; return; }
 
