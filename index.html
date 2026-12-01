@@ -17260,7 +17260,7 @@ for(const n of ['renderLocker','renderShop']){const f=window[n];window[n]=a=>{f(
     if(el){
       if(pt && Number.isFinite(pt.h) && Number.isFinite(pt.m)){
         const tot=pt.h*60+pt.m, w=Math.floor(tot/10080), dd=Math.floor(tot%10080/1440), hh=Math.floor(tot%1440/60), mm=tot%60;
-        el.textContent='🎮 '+(window.__ptPick?({iker:'Iker',joel:'Joel',alex:'Alex'}[who]||who)+' ':'')+w+':'+dd+':'+String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0');
+        el.textContent='🎮 '+({iker:'Iker',joel:'Joel',alex:'Alex'}[who]||who)+' '+w+':'+dd+':'+String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0');
         b0.title='Tiempo de juego de '+who+' (semanas:días:horas:minutos) · clic para cambiar de jugador';
       } else { el.textContent='🎮 —'; b0.title='Tiempo de juego (aún sin datos del tracker)'; }
     }
