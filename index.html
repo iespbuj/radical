@@ -9967,7 +9967,7 @@ const CZ_TITLES = { slots:'TRAGAPERRAS', roulette:'RULETA', blackjack:'BLACKJACK
   grieta:'LA GRIETA', plinko:'PLINKO', loteria:'LOTERÍA' };
 
 /* ==================== PUJA DE LA SEMANA (pantalla principal) ====================
-   Cada lunes 00:00 se abre una puja por tickets que dura 2 días (cierra el miércoles 00:00).
+   La primera puja va del miércoles 2 al viernes 4 de diciembre (23:59). Las demás se abren cada lunes 00:00 (7, 14 y 21) y duran 2 días (cierran el miércoles 00:00).
    El premio es un Pokémon SHINY nivel 1 con Salpicadura y habilidad al azar. La puja es abierta: se ve quién va ganando.
    Si alguien ya tiene la opción A en su juego cuando se abre, sale la opción B (plan B).
    Tus tickets quedan retenidos mientras pujas; al cerrar, los que no ganan los recuperan y el ganador recibe el
@@ -9976,13 +9976,13 @@ const AUC_MIN = 10;
 const AUC_ART = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/shiny/';
 // species = ID de especie en Radical Red; dex = número de la Pokédex nacional (solo para la foto)
 const AUC_WEEKS = [
-  { id:'w1', open:'2026-12-07T00:00:00+01:00', close:'2026-12-09T00:00:00+01:00',
+  { id:'w1', open:'2026-12-02T00:00:00+01:00', close:'2026-12-04T23:59:59+01:00',
     a:{ name:'Sobble',    species:1108, dex:816 }, b:{ name:'Dartrix',     species:940,  dex:723 } },
-  { id:'w2', open:'2026-12-14T00:00:00+01:00', close:'2026-12-16T00:00:00+01:00',
+  { id:'w2', open:'2026-12-07T00:00:00+01:00', close:'2026-12-09T00:00:00+01:00',
     a:{ name:'Blaziken',  species:282,  dex:257 }, b:{ name:'Cinderace',   species:1107, dex:815 } },
-  { id:'w3', open:'2026-12-21T00:00:00+01:00', close:'2026-12-23T00:00:00+01:00',
+  { id:'w3', open:'2026-12-14T00:00:00+01:00', close:'2026-12-16T00:00:00+01:00',
     a:{ name:'Gyarados',  species:130,  dex:130 }, b:{ name:'Basculegion', species:1268, dex:902 } },
-  { id:'w4', open:'2026-12-28T00:00:00+01:00', close:'2026-12-30T00:00:00+01:00',
+  { id:'w4', open:'2026-12-21T00:00:00+01:00', close:'2026-12-23T00:00:00+01:00',
     a:{ name:'Tyranitar', species:248,  dex:248 }, b:{ name:'Garchomp',    species:498,  dex:445 } },
 ];
 const AUC_BID_LINES = [
@@ -10049,7 +10049,7 @@ function aucCardHtml(){
   if(cur.state === 'before'){
     return `<div class="auc-card"><div class="auc-eyebrow">🔨 PUJA DE LA SEMANA</div>
       <div class="auc-title">La primera puja abre el ${lkEsc(aucFmtDate(w.open))}</div>
-      <p class="auc-sub">Cada lunes, un Pokémon a puja por tickets durante 2 días. Ve guardando.</p></div>`;
+      <p class="auc-sub">Cada semana, un Pokémon a puja por tickets. Ve guardando.</p></div>`;
   }
   const data = (FBS.auction || {})[w.id] || {};
   if(cur.state !== 'open'){
