@@ -16293,7 +16293,9 @@ const cv=()=>({vp:$('#cvp'),st:$('#cs'),rv:$('#rv')});
 function zoom(el){const{vp,st}=cv(),vr=vp.getBoundingClientRect(),er=el.getBoundingClientRect(),sr=st.getBoundingClientRect(),vh=Math.min(innerHeight,vr.bottom)-Math.max(0,vr.top);
   const cy=Math.max(0,-vr.top)+vh/2,ex=er.left-sr.left+er.width/2,ey=er.top-sr.top+er.height/2,s=Math.min(vr.width*.5/er.width,vh*.62/er.height,5);
   vp.classList.add('zoomed');el.classList.add('zooming');
-  st.style.transform=`translate(${vr.width/2-s*ex}px,${cy-s*ey}px) scale(${s})`}
+  /* html{zoom:.7}: los rects vienen en px de pantalla y translate se aplica en px locales (se reducen por z). Se divide por z; sin zoom z=1. */
+  const z=(vp.offsetWidth&&vr.width/vp.offsetWidth)||1;
+  st.style.transform=`translate(${(vr.width/2-s*ex)/z}px,${(cy-s*ey)/z}px) scale(${s})`}
 function clearZoom(){const v=$('#cvp');if(v)v.classList.remove('zoomed');document.querySelectorAll('.zooming').forEach(e=>e.classList.remove('zooming'))}
 function unzoom(){const st=$('#cs');if(st)st.style.transform='';cbusy=false;clearZoom()}
 function calBurst(el){el.classList.remove('unlocking');el.classList.add('open','swing');
