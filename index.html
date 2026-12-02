@@ -4283,7 +4283,7 @@ async function giveSpecialPrize(t, id, source){
   try{
     await window.FBD.giveSpecial(t, id);
     const ev = { id:'special-' + crypto.randomUUID(), text:`🎰 ${NAMES[t]} saca «${SPECIAL_INFO[id].name}» (${source}).`, ts:Date.now() };
-    history.unshift(ev); history = history.slice(0, 300);
+    history.unshift(ev); history = history.slice(0, 100);
     let logged = await window.FBD.appendHistoryEvents([ev]);
     // comprobamos que la línea quedó de verdad en el servidor; si no, se reintenta y se avisa
     if(logged && !(await window.FBD.historyHas(ev.id))){ console.error('Diario: la línea del premio no aparece tras guardarla.', ev); logged = false; }
@@ -5821,7 +5821,7 @@ function pushHistoryEvents(list){
   const fresh = list.filter(e => !history.some(h => h.id === e.id));
   if(!fresh.length) return;
   fresh.forEach(e => history.unshift({ id:e.id, text:e.text, ts:Date.now() }));
-  history = history.slice(0, 300);
+  history = history.slice(0, 100);
   const events = fresh.map(e => ({ id:e.id, text:e.text, ts:Date.now() }));
   window.FBD.appendHistoryEvents(events).then(ok=>{
     if(!ok) queueRetry('history-events', ()=>window.FBD.appendHistoryEvents(events));
@@ -6051,6 +6051,7 @@ async function loadAll(){
   const keyDefaults = [
     ...TRAINERS.map(t => ({ key: 'locke:profile:'+t, def: {hearts:20, team:[], tickets:0, pendingPrizes:[], dailyBonusDate:null, dailyContestRewardClaims:[], money:0, badges:0, locationName:null} })),
     { key: 'locke:history', def: [] },
+    { key: 'history', def: [] },
     { key: 'locke:trades', def: {active:[], history:[]} },
     { key: 'locke:duel', def: { scheduled:null, picks:[], bye:null, match1:null, match1Games:[], match1Winner:null, match1LoserPrize:null, finalGames:[], finalWinner:null, finalWinnerPrize:null, finalLoserPrize:null } },
     { key: 'locke:duelHistory', def: [] },
@@ -6093,7 +6094,19 @@ async function loadAll(){
   }
 
   const profileResults = TRAINERS.map(t => batch['locke:profile:'+t]);
-  const historyResult = batch['locke:history'];
+  /* El diario nuevo se escribe en legacy/history (FBD.appendHistoryEvents); 'locke:history' es el antiguo y ya no recibe nada.
+     Se juntan los dos (sin repetir ids) y se ordenan del más reciente al más antiguo. */
+  const historyResult = (() => {
+    const a = Array.isArray(batch['history']) ? batch['history'] : [];
+    const b = Array.isArray(batch['locke:history']) ? batch['locke:history'] : [];
+    const seen = new Set(), out = [];
+    for(const e of [...a, ...b]){
+      if(!e) continue;
+      if(e.id){ if(seen.has(e.id)) continue; seen.add(e.id); }
+      out.push(e);
+    }
+    return out.sort((x, y) => (Number(y.ts) || 0) - (Number(x.ts) || 0)).slice(0, 100);
+  })();
   const tradesResult = batch['locke:trades'];
   const duelResult = batch['locke:duel'];
   const duelHistoryResult = batch['locke:duelHistory'];
@@ -7262,7 +7275,7 @@ setInterval(flushPending, 4000);
 function pushHistory(text){
   const event = {id: crypto.randomUUID(), text, ts: Date.now()};
   history.unshift(event);
-  history = history.slice(0, 300);
+  history = history.slice(0, 100);
   window.FBD.appendHistoryEvents([event]).then(ok=>{
     if(!ok) queueRetry('history-event:'+event.id, ()=>window.FBD.appendHistoryEvents([event]));
   });
@@ -13895,7 +13908,7 @@ async function finishDuel(){
     const event={id:`tournament-star:${tournamentId}`,text:`⭐ ${NAMES[finalWinner]} ganó una estrella por ser campeón del torneo «${scheduled.name}»`,ts:Date.now()};
     if(!history.some(entry=>entry.id===event.id)){
       history.unshift(event);
-      history=history.slice(0,300);
+      history=history.slice(0,100);
     }
     return await FBD.appendHistoryEvents([event]);
   };
@@ -15961,7 +15974,7 @@ window.FBD={
         const list=Array.isArray(current)?current:[];
         const known=new Set(list.map(e=>e&&e.id).filter(Boolean));
         const added=events.filter(e=>!known.has(e.id));
-        return [...added,...list].slice(0,300);
+        return [...added,...list].slice(0,100);
       });
       if(result.committed){dirty();return true}
       return true;
