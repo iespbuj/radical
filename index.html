@@ -8912,10 +8912,14 @@ async function setOrigin(t, pidOrPers, label){
 function allMonsOf(t){
   if(_allMonsCache[t]) return _allMonsCache[t];
   const manualMap = manualFainted[t]||{};
+  /* Un Pokémon con tumba en el cementerio está muerto aunque el juego lo haya curado (Centro Pokémon, blackout...).
+     Lo marcado a mano (manualMap) manda sobre esto, y revivirlo quita su tumba. */
+  const graveSet = new Set((graveyard[t]||[]).filter(g => g && g.pid != null).map(g => String(g.pid)));
+  const deadOf = (pid, fallback) => manualMap.hasOwnProperty(pid) ? manualMap[pid] : (!!fallback || graveSet.has(String(pid)));
   const team = (teams[t]||[]).map(p => ({
     pid: p.pid, nickname: p.isEgg ? 'Huevo' : p.nickname, speciesName: p.isEgg ? 'Huevo' : p.species, sprite: p.sprite,
     level: p.isEgg ? null : p.level, metLocationName: originOf(t, p) || p.metLocationName || null, metLevel: p.isEgg ? null : p.metLevel,
-    fainted: p.isEgg ? false : (manualMap.hasOwnProperty(p.pid) ? manualMap[p.pid] : !!p.fainted), inTeam: true,
+    fainted: p.isEgg ? false : deadOf(p.pid, p.fainted), inTeam: true,
     isEgg: !!p.isEgg, eggScale: p.eggScale || 1, altAbilityName: p.isEgg ? undefined : p.altAbilityName, abilityName: p.isEgg ? null : (p.abilityName || null), abilityId: p.isEgg ? null : (p.abilityId ?? null), shiny: p.isEgg ? false : !!p.shiny,
   }));
   const teamPids = new Set(team.map(m=>m.pid));
@@ -8929,7 +8933,7 @@ function allMonsOf(t){
     .map(([pid, m]) => ({
       pid, nickname: m.nickname || m.speciesName, speciesName: m.speciesName, sprite: m.sprite,
       level: null, metLocationName: originOf(t, { pid, ...m }) || m.metLocationName || null, metLevel: m.metLevel,
-      fainted: manualMap.hasOwnProperty(pid) ? manualMap[pid] : !!m.fainted, inTeam: false, box: m.box || null, boxName: m.boxName || null,
+      fainted: deadOf(pid, m.fainted), inTeam: false, box: m.box || null, boxName: m.boxName || null,
       abilityName: m.abilityName || null, altAbilityName: m.altAbilityName, abilityId: m.abilityId ?? null, shiny: !!m.shiny,
     }));
   _allMonsCache[t] = [...team, ...boxMons];
