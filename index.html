@@ -3577,6 +3577,8 @@ body.illegal-mode #rw-bg{ filter:brightness(.55) saturate(.7); }
 .dst-chip.ok{border-color:#ffd76a88;background:linear-gradient(135deg,#ffd76a26,#ff9f3a12);color:#fff3d0;box-shadow:0 0 22px #ffcf5a33}
 .dst-chip.ok b{background:linear-gradient(180deg,var(--g1),var(--g3));color:#3a2006}
 .dst-chip.me{outline:1px dashed #ffffff33;outline-offset:3px}
+.dst-sign{display:flex;flex-direction:column;align-items:center;gap:6px;margin:18px auto 0}
+.dst-sign .dst-btn{margin-top:6px;padding:12px 28px;font-size:14px}
 .dst-btn{position:relative;margin-top:22px;padding:18px 44px;border:0;border-radius:999px;cursor:pointer;font:900 18px/1 'Cinzel',Georgia,serif;letter-spacing:.22em;color:#3a1f05;
   background:linear-gradient(180deg,#fff6cf 0%,var(--g1) 22%,var(--g2) 60%,var(--g3) 100%);box-shadow:0 0 0 2px #fff3c4aa inset,0 10px 30px -6px #f3b84aaa,0 0 60px #ffcf5a55;overflow:hidden;transition:transform .2s,filter .2s}
 .dst-btn::after{content:'';position:absolute;top:0;bottom:0;width:40%;left:-60%;background:linear-gradient(90deg,transparent,#fff9,transparent);transform:skewX(-20deg);animation:dstShine 2.8s infinite}
@@ -10000,8 +10002,22 @@ const AUC_WEEKS = [
   { id:'w3', open:'2026-12-14T00:00:00+01:00', close:'2026-12-16T00:00:00+01:00',
     a:{ name:'Gyarados',  species:130,  dex:130 }, b:{ name:'Basculegion', species:1268, dex:902 } },
   { id:'w4', open:'2026-12-21T00:00:00+01:00', close:'2026-12-23T00:00:00+01:00',
-    a:{ name:'Tyranitar', species:248,  dex:248 }, b:{ name:'Garchomp',    species:498,  dex:445 } },
+    a:{ name:'Garchomp',  species:498,  dex:445 }, b:{ name:'Tyranitar',   species:248,  dex:248 } },
+  // Lotes: además del Pokémon, el ganador se lleva `extras` (vidas desde la web y/o un objeto en la mochila).
+  { id:'w5', open:'2026-12-28T00:00:00+01:00', close:'2026-12-30T00:00:00+01:00',
+    a:{ name:'Dragonite', species:149,  dex:149 }, b:{ name:'Salamence',   species:397,  dex:373 },
+    extras:{ lives:5 } },
+  { id:'w6', open:'2027-01-04T00:00:00+01:00', close:'2027-01-06T00:00:00+01:00',
+    a:{ name:'Metagross', species:400,  dex:376 }, b:{ name:'Hydreigon',   species:688,  dex:635 },
+    extras:{ lives:5, item:{ id:1, name:'Master Ball', qty:1 } } },
 ];
+function aucExtrasList(w){
+  const e = (w && w.extras) || {}, o = [];
+  if(e.lives) o.push(`+${e.lives} vidas ❤️`);
+  if(e.item) o.push(`${e.item.qty > 1 ? e.item.qty + ' ' : ''}${e.item.name}`);
+  return o;
+}
+function aucExtrasText(w){ const l = aucExtrasList(w); return l.length ? ' MÁS ' + l.join(' Y ').replace(' ❤️','').toUpperCase() : ''; }
 const AUC_BID_LINES = [
   (n, p, a) => `🔨 ¡${n} se pone en cabeza con ${a} tickets por ${p}!`,
   (n, p, a) => `🔨 ${n} ha pujado ${a} tickets por ${p} y va ganando.`,
@@ -10092,7 +10108,7 @@ function aucCardHtml(){
     <div class="auc-eyebrow">🔨 PUJA DE LA SEMANA ${weekNo}/${AUC_WEEKS.length}</div>
     <div class="auc-stage">${aucImg(opt)}</div>
     <div class="auc-title">${lkEsc(opt.name)}</div>
-    <div class="auc-chips"><span>Nv. 1</span><span>Salpicadura</span><span>Habilidad al azar</span></div>
+    <div class="auc-chips"><span>Nv. 1</span><span>Salpicadura</span><span>Habilidad al azar</span>${aucExtrasList(w).map(x => `<span>🎁 ${lkEsc(x)}</span>`).join('')}</div>
     ${pick === 'b' ? `<div class="auc-planb">Alguien ya tiene a ${lkEsc(w.a.name)}, así que esta semana toca el plan B.</div>` : ''}
     <div class="auc-clock">⏳ Cierra el ${lkEsc(aucFmtDate(w.close))} · quedan <b>${aucFmtLeft(left)}</b></div>
     ${leader}
@@ -10169,7 +10185,7 @@ function aucPageHtml(){
   const stage = `<div class="aucp-stage"><div class="aucp-halo"></div><div class="aucp-ring"></div>${aucImg(opt)}</div>`;
   const head = `<div class="aucp-kicker">🔨 PUJA ${weekNo}/${AUC_WEEKS.length}</div>
     <div class="aucp-status ${isOpen ? 'on' : ''}"><i></i>${isOpen ? 'ABIERTA' : 'CERRADA'}</div>`;
-  const chips = '';
+  const chips = aucExtrasList(w).length ? `<div class="aucp-chips">${aucExtrasList(w).map(x => `<span>🎁 ${lkEsc(x)}</span>`).join('')}</div>` : '';
   if(!isOpen){
     const s = data.settle;
     let body = '';
@@ -10204,6 +10220,10 @@ function aucPageHtml(){
       <div class="aucp-note">Tienes ${tickets[me] || 0} 🎟️${mine ? ` · tu puja: ${mine}` : ''} · si no ganas, se te devuelven.</div>` : `<div class="aucp-note">Preparando la puja…</div>`}`;
 }
 function aucDeliveryHtml(w){
+  const extra = aucExtrasList(w).length ? `<div class="auc-note">🎁 También es tuyo: ${aucExtrasList(w).map(lkEsc).join(' y ')}${(w.extras || {}).lives ? ' (las vidas se suman solas, hasta un máximo de 20)' : ''}${(w.extras || {}).item ? '; el objeto llega a tu mochila con el tracker abierto' : ''}.</div>` : '';
+  return extra + aucDeliveryHtmlMon(w);
+}
+function aucDeliveryHtmlMon(w){
   const o = (FBS.orders || {})['auction-' + w.id];
   if(!o) return `<div class="auc-note">⏳ Preparando la entrega…</div>`;
   if(o.status === 'done') return `<div class="auc-note">✅ Entregado en tu PC (caja ${lkEsc(o.box || '?')}).</div>`;
@@ -10279,8 +10299,11 @@ async function finishAuction(w, d, s){
   let text;
   if(s.winner){
     await window.FBD.createGameOrderOnce(s.winner, 'auction-' + w.id, { kind:'give_auction', species:s.species, shiny:1, auctionId:w.id });
+    const ex = w.extras || {};
+    if(ex.lives) await window.FBD.addLivesOnce(s.winner, ex.lives, 'auction-lives:' + w.id);
+    if(ex.item) await window.FBD.createGameOrderOnce(s.winner, 'auction-item-' + w.id, { kind:'add_item', item:ex.item.id, qty:ex.item.qty || 1, label:ex.item.name });
     const n = AUC_WEEKS.indexOf(w);
-    text = `🏆 ${String(NAMES[s.winner]).toUpperCase()} HA GANADO LA ${AUC_ORD[n] || (n + 1) + 'ª'} PUJA, CONSIGUIENDO UN ${String(aucOptionLabel(w, s.species)).toUpperCase()} SHINY POR ${s.amount} TICKETS`;
+    text = `🏆 ${String(NAMES[s.winner]).toUpperCase()} HA GANADO LA ${AUC_ORD[n] || (n + 1) + 'ª'} PUJA, CONSIGUIENDO UN ${String(aucOptionLabel(w, s.species)).toUpperCase()} SHINY${aucExtrasText(w)} POR ${s.amount} TICKETS`;
   } else text = `🔨 La puja de la semana se cierra sin pujas. ${aucOptionLabel(w, w[d.pick || 'a'].species)} se queda sin dueño.`;
   // si el diario no se guarda NO se marca la puja como cerrada: el siguiente ciclo repite los pasos (todos son idempotentes)
   const logged = await window.FBD.appendHistoryEvents([{ id:'auction-result-' + w.id, text, ts:Date.now() }]);
@@ -16061,6 +16084,21 @@ window.FBD={
     if(result.committed && delta>0 && !/refund|outbid/.test(operationId)) window.FBD.bumpStat(trainer,'ticketsWon',delta);   // las devoluciones de pujas superadas no cuentan como ganados
     return result.committed||!!(profile.ticketOperations&&profile.ticketOperations[operationId]) ? !insufficient : false;
   },
+  addLivesOnce:async(trainer,n,operationId)=>{ /* vidas de premio: idempotente (misma marca que los tickets), tope 20 */
+    const result=await runTransaction(ref(db,`profiles/${trainer}`),current=>{
+      const profile=current||{};
+      const operations=profile.ticketOperations||{};
+      if(operations[operationId]) return undefined;
+      const cur=profile.lives==null?20:Number(profile.lives);
+      profile.lives=Math.min(20,cur+n);
+      profile.ticketOperations={...operations,[operationId]:{delta:0,lives:n,at:Date.now()}};
+      return profile;
+    },{applyLocally:false});
+    const profile=result.snapshot.val()||{};
+    FBS.profiles[trainer]=profile;
+    dirty();
+    return result.committed||!!(profile.ticketOperations&&profile.ticketOperations[operationId]);
+  },
   async removeShield(t){ /* solo lo usa el botón de Iker, por si algo sale mal */
     await remove(ref(db,`profiles/${t}/shield`));
     if(FBS.profiles[t])delete FBS.profiles[t].shield;
@@ -16397,6 +16435,21 @@ const dstChip=p=>{const ok=dReady(p);return`<div class="dst-chip${ok?' ok':''}${
 const dstClaimChip=p=>{const ok=dClaimed(p);return`<div class="dst-chip${ok?' ok':''}${p===me?' me':''}"><b>${ok?'🥚':'🔒'}</b>${NAMES[p]}<small style="opacity:.7;font-weight:500">${ok?'tiene el huevo':'sin abrir la puerta 25'}</small></div>`};
 const dstChest=(extra='')=>`<div class="dst-chestwrap" id="dstCw"><div class="dst-rays"></div><div class="dst-halo"></div><div class="dst-beam"></div><div class="dst-shadow"></div><img class="dst-chest" src="${DST_CHEST}" alt="Cofre del Artefacto del Destino" draggable="false">${extra}</div>`;
 const dstHead=(k,t,s)=>`<div class="dst-kick">${k}</div><h1 class="dst-title">${t}</h1>${s?`<p class="dst-sub">${s}</p>`:''}`;
+/* Solo Iker: firmar en nombre de quien aún no ha abierto la puerta 25 / pulsado ABRIR COFRE */
+function dstSignUI(kind){
+  if(me!=='iker')return'';
+  const miss=DST_P.filter(p=>p!=='iker'&&!(kind==='claimed'?dClaimed(p):dReady(p)));
+  if(!miss.length)return'';
+  return`<div class="dst-sign">${miss.map(p=>`<button class="dst-btn" type="button" data-sign="${kind}:${p}">🖋️ Firmar por ${NAMES[p]}</button>`).join('')}<p class="dst-note">Solo lo ves tú. Firma en nombre de quien aún no ha confirmado para que los demás podáis abrir el cofre; luego cada uno rompe sus propios huevos.</p></div>`}
+function dstBindSign(st){
+  st.querySelectorAll('[data-sign]').forEach(b=>b.onclick=async()=>{
+    const [kind,p]=b.dataset.sign.split(':');
+    if(me!=='iker'||p==='iker'||!DST_P.includes(p)||!['claimed','ready'].includes(kind))return;
+    if(!confirm(`¿Firmar por ${NAMES[p]}? Quedará anotado en el diario.`))return;
+    b.disabled=true;
+    try{await dstMark(`destiny/${kind}/${p}`);
+      pushHistoryEvents([{id:`dst:sign:${kind}:${p}`,text:`🖋️ ${NAMES[me]} firma en nombre de ${NAMES[p]} ${kind==='claimed'?'la puerta 25 del calendario':'la apertura del cofre'} (Artefacto del Destino).`}])}
+    catch(e){console.error(e);b.disabled=false;say('No se pudo firmar. Si pone permission denied, hay que ajustar las reglas de Firebase.')}})}
 function dstWhichPhase(){
   if(!DST_P.every(dClaimed))return'locked';
   if(!DST_P.every(dReady))return'waiting';
@@ -16414,12 +16467,12 @@ function dstPaint(){
   if(ph===dstPhase&&ph!=='waiting'&&ph!=='locked')return;
   dstPhase=ph;
   if(ph==='locked'){st.innerHTML=`${dstHead('Evento especial · 25 de diciembre','Artefacto del Destino','Un cofre sellado espera. Se abrirá solo cuando Alex, Iker y Joel hayan abierto la puerta 25 del calendario.')}
-    ${dstChest('<div class="dst-chains"><i></i><i></i></div><div class="dst-lock">🔒</div>')}<div class="dst-chips">${DST_P.map(dstClaimChip).join('')}</div>`;return}
+    ${dstChest('<div class="dst-chains"><i></i><i></i></div><div class="dst-lock">🔒</div>')}<div class="dst-chips">${DST_P.map(dstClaimChip).join('')}</div>${dstSignUI('claimed')}`;dstBindSign(st);return}
   if(ph==='waiting'){const mine=dReady(me),n=DST_P.filter(dReady).length;
     st.innerHTML=`${dstHead('Evento especial · Navidad','Artefacto del Destino','Dentro hay 16 huevos para cada uno. Tú eliges cuáles se rompen… y el destino decide qué tres se quedan contigo.')}
     ${dstChest()}<div class="dst-chips">${DST_P.map(dstChip).join('')}</div>
     <button class="dst-btn" id="dstOpen" type="button" ${mine?'disabled':''}>${mine?'ESPERANDO…':'ABRIR COFRE'}</button>
-    <p class="dst-note">${mine?`Has confirmado. Faltan ${3-n} por pulsar el botón: el cofre se abrirá a la vez para los tres.`:'El cofre no se abrirá hasta que los tres confirméis.'}</p>`;
+    <p class="dst-note">${mine?`Has confirmado. Faltan ${3-n} por pulsar el botón: el cofre se abrirá a la vez para los tres.`:'El cofre no se abrirá hasta que los tres confirméis.'}</p>${dstSignUI('ready')}`;dstBindSign(st);
     const b=document.getElementById('dstOpen');if(b)b.onclick=async()=>{b.disabled=true;
       try{await dstMark(`destiny/ready/${me}`);pushHistoryEvents([{id:'dst:ready:'+me,text:`🎁 ${NAMES[me]} está listo para abrir el Artefacto del Destino.`}])}
       catch(e){console.error(e);b.disabled=false;say('No se pudo confirmar. Inténtalo otra vez.')}};
